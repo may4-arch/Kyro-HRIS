@@ -29,10 +29,29 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+        $roleName = null;
+        $roleLabel = null;
+        $permissions = [];
+
+        if ($user !== null) {
+            $user->loadMissing('role:id,name,display_name,permissions');
+            $roleName = strtolower((string) ($user->role?->name ?? 'staff'));
+            $roleLabel = $user->role?->display_name ?? ucfirst($roleName);
+            $permissions = $user->permissions();
+        }
+
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $user,
+                'role' => $roleName,
+                'role_label' => $roleLabel,
+                'permissions' => $permissions,
+            ],
+            'flash' => [
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
             ],
         ];
     }
