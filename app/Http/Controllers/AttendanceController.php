@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\StoreAttendanceRequest;
 use App\Http\Requests\UpdateAttendanceRequest;
 use App\Models\Attendance;
 use App\Models\Employee;
@@ -70,34 +69,6 @@ class AttendanceController extends Controller
                 'today' => $today,
             ],
         ]);
-    }
-
-    /**
-     * Show the form for creating a new attendance record.
-     */
-    public function create(): Response
-    {
-        return Inertia::render('Attendance/Form', [
-            'attendance' => null,
-            'employees' => Employee::query()->select('id', 'external_id', 'name')->orderBy('name')->get(),
-            'statuses' => Attendance::STATUSES,
-        ]);
-    }
-
-    /**
-     * Store a newly created attendance record in storage.
-     */
-    public function store(StoreAttendanceRequest $request): RedirectResponse
-    {
-        $data = $request->validated();
-        $data['clock_in'] = $this->combineDateTime($data['date'], $data['clock_in'] ?? null);
-        $data['clock_out'] = $this->combineDateTime($data['date'], $data['clock_out'] ?? null);
-
-        Attendance::create($data);
-
-        return redirect()
-            ->route('attendances.index')
-            ->with('success', 'Data absensi berhasil ditambahkan.');
     }
 
     /**

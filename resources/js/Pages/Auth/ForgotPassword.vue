@@ -24,7 +24,7 @@ const submit = () => {
 <template>
     <GuestLayout
         title="Lupa Password"
-        subtitle="Masukkan nomor telepon Anda untuk menerima tautan reset password."
+        subtitle="Masukkan nomor WhatsApp yang terdaftar untuk menerima kode OTP reset password."
     >
         <Head title="Lupa Password" />
 
@@ -37,7 +37,7 @@ const submit = () => {
 
         <form @submit.prevent="submit" class="space-y-4">
             <div>
-                <InputLabel for="phone_number" value="No. Telepon" />
+                <InputLabel for="phone_number" value="No. WhatsApp" />
                 <IconInput
                     id="phone_number"
                     icon="phone"
@@ -45,6 +45,7 @@ const submit = () => {
                     inputmode="numeric"
                     class="mt-1"
                     v-model="form.phone_number"
+                    placeholder="081234567890"
                     required
                     autofocus
                     autocomplete="tel"
@@ -53,7 +54,7 @@ const submit = () => {
             </div>
 
             <PrimaryButton class="w-full" :disabled="form.processing">
-                Kirim Tautan Reset Password
+                Kirim Kode OTP
             </PrimaryButton>
 
             <p class="text-center text-sm text-slate-600">

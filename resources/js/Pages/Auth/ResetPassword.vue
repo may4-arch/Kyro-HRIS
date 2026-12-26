@@ -1,25 +1,26 @@
 <script setup>
 import GuestLayout from '@/Layouts/GuestLayout.vue';
+import IconInput from '@/Components/IconInput.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 
 const props = defineProps({
-    email: {
+    phone_number: {
         type: String,
-        required: true,
+        default: '',
     },
-    token: {
+    status: {
         type: String,
-        required: true,
+        default: null,
     },
 });
 
 const form = useForm({
-    token: props.token,
-    email: props.email,
+    phone_number: props.phone_number,
+    otp: '',
     password: '',
     password_confirmation: '',
 });
@@ -32,70 +33,94 @@ const submit = () => {
 </script>
 
 <template>
-    <GuestLayout>
+    <GuestLayout
+        title="Reset Password"
+        subtitle="Masukkan kode OTP dari WhatsApp dan buat password baru."
+    >
         <Head title="Reset Password" />
 
-        <form @submit.prevent="submit">
+        <div
+            v-if="status"
+            class="mb-4 rounded-sm border border-green-200 bg-green-50 px-3 py-2 text-sm font-medium text-green-700"
+        >
+            {{ status }}
+        </div>
+
+        <form @submit.prevent="submit" class="space-y-4">
             <div>
-                <InputLabel for="email" value="Email" />
-
-                <TextInput
-                    id="email"
-                    type="email"
-                    class="mt-1 block w-full"
-                    v-model="form.email"
+                <InputLabel for="phone_number" value="No. WhatsApp" />
+                <IconInput
+                    id="phone_number"
+                    icon="phone"
+                    type="tel"
+                    inputmode="numeric"
+                    class="mt-1"
+                    v-model="form.phone_number"
+                    placeholder="081234567890"
                     required
-                    autofocus
-                    autocomplete="username"
+                    autocomplete="tel"
                 />
-
-                <InputError class="mt-2" :message="form.errors.email" />
+                <InputError class="mt-1" :message="form.errors.phone_number" />
             </div>
 
-            <div class="mt-4">
-                <InputLabel for="password" value="Password" />
-
+            <div>
+                <InputLabel for="otp" value="Kode OTP (6 Digit)" />
                 <TextInput
+                    id="otp"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="6"
+                    class="mt-1 block w-full tabular-nums tracking-widest"
+                    v-model="form.otp"
+                    placeholder="123456"
+                    required
+                    autofocus
+                    autocomplete="one-time-code"
+                />
+                <InputError class="mt-1" :message="form.errors.otp" />
+            </div>
+
+            <div>
+                <InputLabel for="password" value="Password Baru" />
+                <IconInput
                     id="password"
+                    icon="lock"
                     type="password"
-                    class="mt-1 block w-full"
+                    class="mt-1"
                     v-model="form.password"
                     required
                     autocomplete="new-password"
                 />
-
-                <InputError class="mt-2" :message="form.errors.password" />
+                <InputError class="mt-1" :message="form.errors.password" />
             </div>
 
-            <div class="mt-4">
-                <InputLabel
-                    for="password_confirmation"
-                    value="Confirm Password"
-                />
-
-                <TextInput
+            <div>
+                <InputLabel for="password_confirmation" value="Konfirmasi Password" />
+                <IconInput
                     id="password_confirmation"
+                    icon="lock"
                     type="password"
-                    class="mt-1 block w-full"
+                    class="mt-1"
                     v-model="form.password_confirmation"
                     required
                     autocomplete="new-password"
                 />
-
-                <InputError
-                    class="mt-2"
-                    :message="form.errors.password_confirmation"
-                />
+                <InputError class="mt-1" :message="form.errors.password_confirmation" />
             </div>
 
-            <div class="mt-4 flex items-center justify-end">
-                <PrimaryButton
-                    :class="{ 'opacity-25': form.processing }"
-                    :disabled="form.processing"
+            <PrimaryButton class="w-full" :disabled="form.processing">
+                Reset Password
+            </PrimaryButton>
+
+            <p class="text-center text-sm text-slate-600">
+                Belum menerima kode?
+                <Link
+                    :href="route('password.request')"
+                    class="font-medium text-primary hover:text-primary-hover"
                 >
-                    Reset Password
-                </PrimaryButton>
-            </div>
+                    Kirim ulang OTP
+                </Link>
+            </p>
         </form>
     </GuestLayout>
 </template>

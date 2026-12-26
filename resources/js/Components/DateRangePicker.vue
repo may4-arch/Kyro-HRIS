@@ -5,6 +5,7 @@ const props = defineProps({
     dateFrom: { type: String, default: '' },
     dateTo: { type: String, default: '' },
     today: { type: String, default: '' },
+    allowAll: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(['apply']);
@@ -104,6 +105,10 @@ const applyDraft = () => {
     let to = draftTo.value || '';
 
     if (!from && !to) {
+        if (!props.allowAll) {
+            return;
+        }
+
         emit('apply', { dateFrom: '', dateTo: '', allDates: true });
         close();
         return;
@@ -195,6 +200,7 @@ onBeforeUnmount(() => {
                     Bulan Ini
                 </button>
                 <button
+                    v-if="allowAll"
                     type="button"
                     class="rounded-sm border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50"
                     @click="applyPreset('all')"

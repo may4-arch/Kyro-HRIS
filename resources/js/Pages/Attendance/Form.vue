@@ -1,5 +1,4 @@
 <script setup>
-import { computed } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import InputError from '@/Components/InputError.vue';
@@ -8,40 +7,32 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 
 const props = defineProps({
-    attendance: { type: Object, default: null },
+    attendance: { type: Object, required: true },
     employees: { type: Array, default: () => [] },
     statuses: { type: Object, default: () => ({}) },
 });
 
-const isEdit = computed(() => Boolean(props.attendance));
-const pageTitle = computed(() => (isEdit.value ? 'Edit Absensi' : 'Tambah Absensi'));
-
 const extractTime = (value) => (value && String(value).length >= 16 ? String(value).slice(11, 16) : '');
-const today = new Date().toISOString().slice(0, 10);
 
 const form = useForm({
-    employee_id: props.attendance?.employee_id ? String(props.attendance.employee_id) : '',
-    date: props.attendance?.date ?? today,
-    clock_in: extractTime(props.attendance?.clock_in),
-    clock_out: extractTime(props.attendance?.clock_out),
-    status: props.attendance?.status ?? 'hadir',
-    note: props.attendance?.note ?? '',
+    employee_id: props.attendance.employee_id ? String(props.attendance.employee_id) : '',
+    date: props.attendance.date ?? '',
+    clock_in: extractTime(props.attendance.clock_in),
+    clock_out: extractTime(props.attendance.clock_out),
+    status: props.attendance.status ?? 'hadir',
+    note: props.attendance.note ?? '',
 });
 
 const selectClass =
     'mt-1 h-10 w-full rounded-sm border-slate-300 text-sm text-slate-900 transition-colors duration-150 focus:border-primary focus:ring-1 focus:ring-primary disabled:bg-slate-50 disabled:text-slate-400';
 
 const submit = () => {
-    if (isEdit.value) {
-        form.put(route('attendances.update', props.attendance.id));
-    } else {
-        form.post(route('attendances.store'));
-    }
+    form.put(route('attendances.update', props.attendance.id));
 };
 </script>
 
 <template>
-    <Head :title="pageTitle" />
+    <Head title="Edit Absensi" />
 
     <AuthenticatedLayout>
         <template #header>
@@ -53,7 +44,7 @@ const submit = () => {
                     &lt; Kembali
                 </Link>
                 <div class="min-w-0">
-                    <h1 class="truncate text-xl font-semibold leading-tight text-slate-900">{{ pageTitle }}</h1>
+                    <h1 class="truncate text-xl font-semibold leading-tight text-slate-900">Edit Absensi</h1>
                 </div>
             </div>
         </template>
@@ -128,7 +119,7 @@ const submit = () => {
                         Batal
                     </Link>
                     <PrimaryButton :disabled="form.processing || !employees.length">
-                        {{ isEdit ? 'Simpan Perubahan' : 'Simpan Absensi' }}
+                        Simpan Perubahan
                     </PrimaryButton>
                 </div>
             </form>

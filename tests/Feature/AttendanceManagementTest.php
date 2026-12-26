@@ -131,32 +131,38 @@ class AttendanceManagementTest extends TestCase
                 ->where('attendances.data.0.date', '2026-12-24'));
     }
 
-    public function test_attendance_crud_and_unique_date_validation(): void
+    public function test_attendance_can_be_updated_and_deleted_with_unique_date_validation(): void
     {
         $employee = Employee::create(['external_id' => 'PIN001', 'name' => 'Andi', 'status' => 'active']);
         $actor = $this->createUserWithPermissions(['attendances.manage']);
 
-        $this->actingAs($actor)
-            ->post(route('attendances.store'), [
-                'employee_id' => $employee->id,
-                'date' => '2026-12-24',
-                'clock_in' => '08:05',
-                'clock_out' => '17:10',
-                'status' => 'hadir',
-                'note' => 'Manual',
-            ])
-            ->assertRedirect(route('attendances.index'))
-            ->assertSessionHas('success');
+        $attendance = Attendance::create([
+            'employee_id' => $employee->id,
+            'date' => '2026-12-24',
+            'clock_in' => '2026-12-24 08:05:00',
+            'clock_out' => '2026-12-24 17:10:00',
+            'status' => 'hadir',
+            'note' => 'Manual',
+        ]);
 
-        $attendance = Attendance::firstOrFail();
-        $this->assertSame('2026-12-24 08:05:00', $attendance->clock_in->format('Y-m-d H:i:s'));
-        $this->assertSame('2026-12-24 17:10:00', $attendance->clock_out->format('Y-m-d H:i:s'));
+        Attendance::create([
+            'employee_id' => $employee->id,
+            'date' => '2026-12-25',
+            'status' => 'hadir',
+        ]);
 
-        // Duplicate (employee_id, date) rejected
         $this->actingAs($actor)
-            ->post(route('attendances.store'), [
+            ->get(route('attendances.edit', $attendance))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Attendance/Form')
+                ->where('attendance.id', $attendance->id));
+
+        // Updating to a duplicate (employee_id, date) is rejected
+        $this->actingAs($actor)
+            ->put(route('attendances.update', $attendance), [
                 'employee_id' => $employee->id,
-                'date' => '2026-12-24',
+                'date' => '2026-12-25',
                 'status' => 'hadir',
             ])
             ->assertSessionHasErrors('date');
@@ -193,12 +199,6 @@ class AttendanceManagementTest extends TestCase
 
         $viewer = $this->createUserWithPermissions(['attendances.view']);
         $this->actingAs($viewer)->get(route('attendances.index'))->assertOk();
-        $this->actingAs($viewer)->get(route('attendances.create'))->assertForbidden();
-        $this->actingAs($viewer)->post(route('attendances.store'), [
-            'employee_id' => $employee->id,
-            'date' => '2026-12-25',
-            'status' => 'hadir',
-        ])->assertForbidden();
         $this->actingAs($viewer)->get(route('attendances.edit', $attendance))->assertForbidden();
         $this->actingAs($viewer)->put(route('attendances.update', $attendance), [
             'employee_id' => $employee->id,

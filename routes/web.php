@@ -4,6 +4,7 @@ use App\Http\Controllers\AssessmentCriterionController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PositionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RoleController;
@@ -55,11 +56,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('attendances.index');
 
     Route::middleware('permission:attendances.manage')->group(function () {
-        Route::get('/attendances/create', [AttendanceController::class, 'create'])->name('attendances.create');
-        Route::post('/attendances', [AttendanceController::class, 'store'])->name('attendances.store');
         Route::get('/attendances/{attendance}/edit', [AttendanceController::class, 'edit'])->name('attendances.edit');
         Route::put('/attendances/{attendance}', [AttendanceController::class, 'update'])->name('attendances.update');
         Route::delete('/attendances/{attendance}', [AttendanceController::class, 'destroy'])->name('attendances.destroy');
+    });
+
+    Route::get('/payrolls', [PayrollController::class, 'index'])
+        ->middleware('permission:payrolls.view,payrolls.manage')
+        ->name('payrolls.index');
+
+    Route::middleware('permission:payrolls.manage')->group(function () {
+        Route::post('/payrolls', [PayrollController::class, 'store'])->name('payrolls.store');
+        Route::put('/payrolls/{payroll}', [PayrollController::class, 'update'])->name('payrolls.update');
     });
 });
 

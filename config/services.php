@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'whatsapp' => [
+        'driver' => env('WHATSAPP_DRIVER', 'log'),
+        'fonnte_url' => env('FONNTE_API_URL', 'https://api.fonnte.com/send'),
+        'fonnte_token' => env('FONNTE_TOKEN'),
+        'ca_bundle' => env('WHATSAPP_CA_BUNDLE'),
+    ],
+
 ];
