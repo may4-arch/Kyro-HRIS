@@ -36,4 +36,9 @@ class Position extends Model
     {
         return $this->hasMany(Employee::class);
     }
+
+    public function assessmentCriteria(): HasMany
+    {
+        return $this->hasMany(AssessmentCriterion::class);
+    }
 }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AssessmentCriterion;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Position;
@@ -153,5 +154,146 @@ class PositionManagementTest extends TestCase
             ->assertSessionHas('error');
 
         $this->assertDatabaseHas('positions', ['id' => $position->id]);
+    }
+
+    public function test_index_renders_assessment_criteria_tab_with_search_and_position_filter(): void
+    {
+        $company = Company::create(['name' => 'PT Alpha']);
+        $posA = Position::create(['company_id' => $company->id, 'name' => 'Sales', 'base_salary' => 5000000]);
+        $posB = Position::create(['company_id' => $company->id, 'name' => 'Admin', 'base_salary' => 4500000]);
+
+        AssessmentCriterion::create(['position_id' => $posA->id, 'name' => 'Target Omzet', 'weight' => 60]);
+        AssessmentCriterion::create(['position_id' => $posB->id, 'name' => 'Ketelitian Laporan', 'weight' => 50]);
+
+        $actor = $this->createAdmin();
+
+        $this->actingAs($actor)
+            ->get(route('positions.index', ['tab' => 'criteria', 'search' => 'Omzet']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Positions/Index')
+                ->where('filters.tab', 'criteria')
+                ->has('criteria.data', 1)
+                ->where('criteria.data.0.name', 'Target Omzet'));
+
+        $this->actingAs($actor)
+            ->get(route('positions.index', ['tab' => 'criteria', 'position_id' => $posB->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.tab', 'criteria')
+                ->has('criteria.data', 1)
+                ->where('criteria.data.0.name', 'Ketelitian Laporan'));
+    }
+
+    public function test_assessment_criterion_crud_and_weight_cap_validation(): void
+    {
+        $company = Company::create(['name' => 'PT Alpha']);
+        $posA = Position::create(['company_id' => $company->id, 'name' => 'Sales', 'base_salary' => 5000000]);
+        $posB = Position::create(['company_id' => $company->id, 'name' => 'Admin', 'base_salary' => 4500000]);
+        $actor = $this->createAdmin();
+
+        $this->actingAs($actor)
+            ->post(route('positions.criteria.store'), [
+                'position_id' => $posA->id,
+                'name' => 'Kedisiplinan',
+                'weight' => 60,
+            ])
+            ->assertRedirect(route('positions.index', ['tab' => 'criteria']))
+            ->assertSessionHas('success');
+
+        $criterion = AssessmentCriterion::where('name', 'Kedisiplinan')->firstOrFail();
+
+        // Duplicate name within the same position is rejected
+        $this->actingAs($actor)
+            ->post(route('positions.criteria.store'), [
+                'position_id' => $posA->id,
+                'name' => 'Kedisiplinan',
+                'weight' => 20,
+            ])
+            ->assertSessionHasErrors('name');
+
+        // Same name in a different position is allowed
+        $this->actingAs($actor)
+            ->post(route('positions.criteria.store'), [
+                'position_id' => $posB->id,
+                'name' => 'Kedisiplinan',
+                'weight' => 40,
+            ])
+            ->assertRedirect(route('positions.index', ['tab' => 'criteria']));
+
+        // Weight exceeding 100% total for position A is rejected
+        $this->actingAs($actor)
+            ->post(route('positions.criteria.store'), [
+                'position_id' => $posA->id,
+                'name' => 'Target Penjualan',
+                'weight' => 50,
+            ])
+            ->assertSessionHasErrors('weight');
+
+        // Exact 100% total is allowed
+        $this->actingAs($actor)
+            ->post(route('positions.criteria.store'), [
+                'position_id' => $posA->id,
+                'name' => 'Target Penjualan',
+                'weight' => 40,
+            ])
+            ->assertRedirect(route('positions.index', ['tab' => 'criteria']));
+
+        // Updating own criterion within 100% succeeds, over 100% fails
+        $this->actingAs($actor)
+            ->put(route('positions.criteria.update', $criterion), [
+                'position_id' => $posA->id,
+                'name' => 'Kedisiplinan Kerja',
+                'weight' => 60,
+            ])
+            ->assertRedirect(route('positions.index', ['tab' => 'criteria']))
+            ->assertSessionHas('success');
+
+        $this->actingAs($actor)
+            ->put(route('positions.criteria.update', $criterion), [
+                'position_id' => $posA->id,
+                'name' => 'Kedisiplinan Kerja',
+                'weight' => 65,
+            ])
+            ->assertSessionHasErrors('weight');
+
+        $this->assertSame('Kedisiplinan Kerja', $criterion->fresh()->name);
+
+        $this->actingAs($actor)
+            ->delete(route('positions.criteria.destroy', $criterion))
+            ->assertRedirect(route('positions.index', ['tab' => 'criteria']))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('assessment_criteria', ['id' => $criterion->id]);
+    }
+
+    public function test_view_only_user_cannot_manage_assessment_criteria(): void
+    {
+        $company = Company::create(['name' => 'PT Alpha']);
+        $position = Position::create(['company_id' => $company->id, 'name' => 'Operator', 'base_salary' => 4500000]);
+        $criterion = AssessmentCriterion::create(['position_id' => $position->id, 'name' => 'Kerapian', 'weight' => 25]);
+
+        $viewerRole = Role::create([
+            'name' => 'viewer_criteria',
+            'display_name' => 'Viewer',
+            'permissions' => ['positions.view'],
+        ]);
+
+        $viewer = User::factory()->create(['role_id' => $viewerRole->id, 'is_active' => true]);
+
+        $this->actingAs($viewer)->get(route('positions.index', ['tab' => 'criteria']))->assertOk();
+        $this->actingAs($viewer)->get(route('positions.criteria.create'))->assertForbidden();
+        $this->actingAs($viewer)->post(route('positions.criteria.store'), [
+            'position_id' => $position->id,
+            'name' => 'Baru',
+            'weight' => 10,
+        ])->assertForbidden();
+        $this->actingAs($viewer)->get(route('positions.criteria.edit', $criterion))->assertForbidden();
+        $this->actingAs($viewer)->put(route('positions.criteria.update', $criterion), [
+            'position_id' => $position->id,
+            'name' => 'Ubah',
+            'weight' => 10,
+        ])->assertForbidden();
+        $this->actingAs($viewer)->delete(route('positions.criteria.destroy', $criterion))->assertForbidden();
     }
 }

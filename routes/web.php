@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\AssessmentCriterionController;
+use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\PositionController;
@@ -28,6 +30,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/positions/{position}/edit', [PositionController::class, 'edit'])->name('positions.edit');
         Route::put('/positions/{position}', [PositionController::class, 'update'])->name('positions.update');
         Route::delete('/positions/{position}', [PositionController::class, 'destroy'])->name('positions.destroy');
+
+        Route::get('/positions/criteria/create', [AssessmentCriterionController::class, 'create'])->name('positions.criteria.create');
+        Route::post('/positions/criteria', [AssessmentCriterionController::class, 'store'])->name('positions.criteria.store');
+        Route::get('/positions/criteria/{assessmentCriterion}/edit', [AssessmentCriterionController::class, 'edit'])->name('positions.criteria.edit');
+        Route::put('/positions/criteria/{assessmentCriterion}', [AssessmentCriterionController::class, 'update'])->name('positions.criteria.update');
+        Route::delete('/positions/criteria/{assessmentCriterion}', [AssessmentCriterionController::class, 'destroy'])->name('positions.criteria.destroy');
     });
 
     Route::get('/employees', [EmployeeController::class, 'index'])
@@ -40,6 +48,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
         Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
         Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
+    });
+
+    Route::get('/attendances', [AttendanceController::class, 'index'])
+        ->middleware('permission:attendances.view,attendances.manage')
+        ->name('attendances.index');
+
+    Route::middleware('permission:attendances.manage')->group(function () {
+        Route::get('/attendances/create', [AttendanceController::class, 'create'])->name('attendances.create');
+        Route::post('/attendances', [AttendanceController::class, 'store'])->name('attendances.store');
+        Route::get('/attendances/{attendance}/edit', [AttendanceController::class, 'edit'])->name('attendances.edit');
+        Route::put('/attendances/{attendance}', [AttendanceController::class, 'update'])->name('attendances.update');
+        Route::delete('/attendances/{attendance}', [AttendanceController::class, 'destroy'])->name('attendances.destroy');
     });
 });
 

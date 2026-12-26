@@ -3,9 +3,22 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Attendance extends Model
 {
+    /**
+     * @var array<string, string>
+     */
+    public const array STATUSES = [
+        'hadir' => 'Hadir',
+        'telat' => 'Telat',
+        'izin' => 'Izin',
+        'sakit' => 'Sakit',
+        'cuti' => 'Cuti',
+        'alpa' => 'Alpa',
+    ];
+
     /**
      * @var list<string>
      */
@@ -24,9 +37,14 @@ class Attendance extends Model
     protected function casts(): array
     {
         return [
-            'date' => 'date',
-            'clock_in' => 'datetime',
-            'clock_out' => 'datetime',
+            'date' => 'date:Y-m-d',
+            'clock_in' => 'datetime:Y-m-d H:i:s',
+            'clock_out' => 'datetime:Y-m-d H:i:s',
         ];
+    }
+
+    public function employee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class);
     }
 }

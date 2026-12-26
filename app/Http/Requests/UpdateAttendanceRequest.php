@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Attendance;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateAttendanceRequest extends FormRequest
 {
@@ -12,7 +14,7 @@ class UpdateAttendanceRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return false;
+        return $this->user()?->hasPermission('attendances.manage') ?? false;
     }
 
     /**
@@ -23,7 +25,18 @@ class UpdateAttendanceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            //
+            'employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'date' => [
+                'required',
+                'date',
+                Rule::unique('attendances', 'date')
+                    ->where('employee_id', $this->input('employee_id'))
+                    ->ignore($this->route('attendance')),
+            ],
+            'clock_in' => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
+            'clock_out' => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
+            'status' => ['required', Rule::in(array_keys(Attendance::STATUSES))],
+            'note' => ['nullable', 'string'],
         ];
     }
 }

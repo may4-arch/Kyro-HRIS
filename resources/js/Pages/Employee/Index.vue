@@ -195,13 +195,14 @@ const pageLabel = (label) =>
                     </button>
                 </form>
 
-                <Link
-                    v-if="canManage"
-                    :href="route('employees.create')"
-                    class="inline-flex h-10 shrink-0 items-center justify-center rounded-sm bg-primary px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-primary-hover"
-                >
-                    + Tambah Karyawan
-                </Link>
+                <div v-if="canManage" class="flex shrink-0 items-center gap-2">
+                    <Link
+                        :href="route('employees.create')"
+                        class="inline-flex h-10 shrink-0 items-center justify-center rounded-sm bg-primary px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-primary-hover"
+                    >
+                        + Tambah Karyawan
+                    </Link>
+                </div>
             </div>
 
             <div class="overflow-x-auto">

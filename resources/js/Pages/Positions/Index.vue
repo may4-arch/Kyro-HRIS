@@ -9,24 +9,40 @@ import { hasPermission } from '@/config/navigation';
 
 const props = defineProps({
     positions: { type: Object, required: true },
+    criteria: { type: Object, required: true },
     companies: { type: Array, default: () => [] },
-    filters: { type: Object, default: () => ({ search: '', company_id: null }) },
+    allPositions: { type: Array, default: () => [] },
+    filters: { type: Object, default: () => ({ tab: 'positions', search: '', company_id: null, position_id: null }) },
 });
 
 const page = usePage();
 const canManage = computed(() => hasPermission(page.props.auth?.permissions, ['positions.manage']));
 
+const activeTab = ref(props.filters.tab === 'criteria' ? 'criteria' : 'positions');
 const search = ref(props.filters.search || '');
 const companyId = ref(props.filters.company_id ? String(props.filters.company_id) : '');
+const positionId = ref(props.filters.position_id ? String(props.filters.position_id) : '');
 const deleteTarget = ref(null);
 const deleting = ref(false);
 
 watch(
     () => props.filters,
     (val) => {
+        activeTab.value = val?.tab === 'criteria' ? 'criteria' : 'positions';
         search.value = val?.search || '';
         companyId.value = val?.company_id ? String(val.company_id) : '';
+        positionId.value = val?.position_id ? String(val.position_id) : '';
     },
+);
+
+const currentPaginator = computed(() => (activeTab.value === 'criteria' ? props.criteria : props.positions));
+
+const hasActiveFilters = computed(() =>
+    Boolean(
+        props.filters.search ||
+            (activeTab.value === 'positions' && props.filters.company_id) ||
+            (activeTab.value === 'criteria' && props.filters.position_id),
+    ),
 );
 
 const currency = new Intl.NumberFormat('id-ID', {
@@ -37,6 +53,8 @@ const currency = new Intl.NumberFormat('id-ID', {
 
 const formatCurrency = (value) => currency.format(Number(value || 0));
 
+const formatWeight = (value) => `${Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`;
+
 const visit = (params) => {
     router.get(route('positions.index'), params, {
         preserveState: true,
@@ -45,21 +63,39 @@ const visit = (params) => {
     });
 };
 
+const switchTab = (tab) => {
+    activeTab.value = tab;
+    search.value = '';
+    companyId.value = '';
+    positionId.value = '';
+    visit({ tab });
+};
+
 const applyFilters = () => {
-    visit({
-        search: search.value.trim() || undefined,
-        company_id: companyId.value || undefined,
-    });
+    if (activeTab.value === 'criteria') {
+        visit({
+            tab: 'criteria',
+            search: search.value.trim() || undefined,
+            position_id: positionId.value || undefined,
+        });
+    } else {
+        visit({
+            tab: 'positions',
+            search: search.value.trim() || undefined,
+            company_id: companyId.value || undefined,
+        });
+    }
 };
 
 const resetFilters = () => {
     search.value = '';
     companyId.value = '';
-    visit({});
+    positionId.value = '';
+    visit({ tab: activeTab.value });
 };
 
-const askDelete = (position) => {
-    deleteTarget.value = position;
+const askDelete = (type, item) => {
+    deleteTarget.value = { type, item };
 };
 
 const cancelDelete = () => {
@@ -73,8 +109,14 @@ const confirmDelete = () => {
         return;
     }
 
+    const { type, item } = deleteTarget.value;
+    const url =
+        type === 'criteria'
+            ? route('positions.criteria.destroy', item.id)
+            : route('positions.destroy', item.id);
+
     deleting.value = true;
-    router.delete(route('positions.destroy', deleteTarget.value.id), {
+    router.delete(url, {
         preserveScroll: true,
         onFinish: () => {
             deleting.value = false;
@@ -98,7 +140,7 @@ const pageLabel = (label) =>
     <AuthenticatedLayout>
         <template #header>
             <h1 class="text-xl font-semibold leading-tight text-slate-900">Positions</h1>
-            <p class="truncate text-xs text-slate-500">Kelola daftar jabatan dan gaji pokok standar perusahaan.</p>
+            <p class="truncate text-xs text-slate-500">Kelola jabatan, gaji pokok standar, dan kriteria penilaian KPI.</p>
         </template>
 
         <div
@@ -115,6 +157,27 @@ const pageLabel = (label) =>
         </div>
 
         <div class="rounded-sm border border-slate-200 bg-white">
+            <div class="flex border-b border-slate-200 px-4">
+                <button
+                    type="button"
+                    class="-mb-px border-b-2 px-4 py-3 text-sm font-medium transition-colors duration-150"
+                    :class="activeTab === 'positions' ? 'border-primary text-primary' : 'border-transparent text-slate-600 hover:text-slate-900'"
+                    @click="switchTab('positions')"
+                >
+                    Positions
+                    <span class="ml-1.5 rounded-sm bg-slate-100 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600">{{ positions.total }}</span>
+                </button>
+                <button
+                    type="button"
+                    class="-mb-px border-b-2 px-4 py-3 text-sm font-medium transition-colors duration-150"
+                    :class="activeTab === 'criteria' ? 'border-primary text-primary' : 'border-transparent text-slate-600 hover:text-slate-900'"
+                    @click="switchTab('criteria')"
+                >
+                    Assessment Criteria
+                    <span class="ml-1.5 rounded-sm bg-slate-100 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600">{{ criteria.total }}</span>
+                </button>
+            </div>
+
             <div class="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <form class="flex w-full max-w-xl flex-wrap items-center gap-2 sm:flex-nowrap" @submit.prevent="applyFilters">
                     <div class="relative min-w-[200px] flex-1">
@@ -130,13 +193,13 @@ const pageLabel = (label) =>
                         <input
                             v-model="search"
                             type="text"
-                            placeholder="Cari nama jabatan..."
+                            :placeholder="activeTab === 'criteria' ? 'Cari nama kriteria atau jabatan...' : 'Cari nama jabatan...'"
                             class="h-10 w-full rounded-sm border-slate-300 pl-9 text-sm text-slate-900 placeholder-slate-400 transition-colors duration-150 focus:border-primary focus:ring-1 focus:ring-primary"
                         />
                     </div>
 
                     <select
-                        v-if="companies.length > 1"
+                        v-if="activeTab === 'positions' && companies.length > 1"
                         v-model="companyId"
                         class="h-10 rounded-sm border-slate-300 text-sm text-slate-700 transition-colors duration-150 focus:border-primary focus:ring-1 focus:ring-primary"
                         @change="applyFilters"
@@ -147,6 +210,18 @@ const pageLabel = (label) =>
                         </option>
                     </select>
 
+                    <select
+                        v-if="activeTab === 'criteria' && allPositions.length > 0"
+                        v-model="positionId"
+                        class="h-10 rounded-sm border-slate-300 text-sm text-slate-700 transition-colors duration-150 focus:border-primary focus:ring-1 focus:ring-primary"
+                        @change="applyFilters"
+                    >
+                        <option value="">Semua Jabatan</option>
+                        <option v-for="pos in allPositions" :key="pos.id" :value="String(pos.id)">
+                            {{ pos.name }}
+                        </option>
+                    </select>
+
                     <button
                         type="submit"
                         class="h-10 rounded-sm border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50"
@@ -154,7 +229,7 @@ const pageLabel = (label) =>
                         Cari
                     </button>
                     <button
-                        v-if="filters.search || filters.company_id"
+                        v-if="hasActiveFilters"
                         type="button"
                         class="h-10 rounded-sm border border-slate-300 bg-slate-50 px-3 text-sm text-slate-600 transition-colors duration-150 hover:bg-slate-100"
                         @click="resetFilters"
@@ -163,16 +238,25 @@ const pageLabel = (label) =>
                     </button>
                 </form>
 
-                <Link
-                    v-if="canManage"
-                    :href="route('positions.create')"
-                    class="inline-flex h-10 shrink-0 items-center justify-center rounded-sm bg-primary px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-primary-hover"
-                >
-                    + Tambah Jabatan
-                </Link>
+                <template v-if="canManage">
+                    <Link
+                        v-if="activeTab === 'positions'"
+                        :href="route('positions.create')"
+                        class="inline-flex h-10 shrink-0 items-center justify-center rounded-sm bg-primary px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-primary-hover"
+                    >
+                        + Tambah Jabatan
+                    </Link>
+                    <Link
+                        v-else
+                        :href="route('positions.criteria.create', positionId ? { position_id: positionId } : {})"
+                        class="inline-flex h-10 shrink-0 items-center justify-center rounded-sm bg-primary px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-primary-hover"
+                    >
+                        + Tambah Kriteria
+                    </Link>
+                </template>
             </div>
 
-            <div class="overflow-x-auto">
+            <div v-if="activeTab === 'positions'" class="overflow-x-auto">
                 <table class="w-full text-left text-[13px]">
                     <thead class="bg-slate-50 text-xs font-medium text-slate-600">
                         <tr>
@@ -210,7 +294,57 @@ const pageLabel = (label) =>
                                 <button
                                     type="button"
                                     class="text-xs font-medium text-red-700 hover:text-red-800"
-                                    @click="askDelete(position)"
+                                    @click="askDelete('position', position)"
+                                >
+                                    Hapus
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div v-else class="overflow-x-auto">
+                <table class="w-full text-left text-[13px]">
+                    <thead class="bg-slate-50 text-xs font-medium text-slate-600">
+                        <tr>
+                            <th class="h-10 px-4">Kriteria Penilaian</th>
+                            <th class="px-4">Jabatan</th>
+                            <th class="px-4 text-right">Bobot</th>
+                            <th v-if="canManage" class="px-4 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-if="!criteria.data.length">
+                            <td :colspan="canManage ? 4 : 3" class="px-4 py-8 text-center text-slate-500">
+                                Tidak ada data kriteria penilaian.
+                            </td>
+                        </tr>
+                        <tr
+                            v-for="item in criteria.data"
+                            :key="item.id"
+                            class="border-t border-slate-200 transition-colors duration-150 hover:bg-slate-50"
+                        >
+                            <td class="px-4 py-3 font-medium text-slate-900">{{ item.name }}</td>
+                            <td class="px-4 py-3">
+                                <span class="rounded-sm bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary">
+                                    {{ item.position?.name || '-' }}
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 text-right tabular-nums text-slate-900">
+                                {{ formatWeight(item.weight) }}
+                            </td>
+                            <td v-if="canManage" class="px-4 py-3 text-right whitespace-nowrap">
+                                <Link
+                                    :href="route('positions.criteria.edit', item.id)"
+                                    class="mr-3 text-xs font-medium text-primary hover:text-primary-hover"
+                                >
+                                    Edit
+                                </Link>
+                                <button
+                                    type="button"
+                                    class="text-xs font-medium text-red-700 hover:text-red-800"
+                                    @click="askDelete('criteria', item)"
                                 >
                                     Hapus
                                 </button>
@@ -222,10 +356,10 @@ const pageLabel = (label) =>
 
             <div class="flex flex-col gap-3 border-t border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <p class="text-xs tabular-nums text-slate-500">
-                    Menampilkan {{ positions.from || 0 }}–{{ positions.to || 0 }} dari {{ positions.total }} data
+                    Menampilkan {{ currentPaginator.from || 0 }}–{{ currentPaginator.to || 0 }} dari {{ currentPaginator.total }} data
                 </p>
                 <div class="flex flex-wrap items-center gap-1">
-                    <template v-for="(link, idx) in positions.links" :key="idx">
+                    <template v-for="(link, idx) in currentPaginator.links" :key="idx">
                         <Link
                             v-if="link.url"
                             :href="link.url"
@@ -252,10 +386,12 @@ const pageLabel = (label) =>
 
         <Modal :show="Boolean(deleteTarget)" max-width="md" @close="cancelDelete">
             <div class="p-6">
-                <h2 class="text-base font-semibold text-slate-900">Hapus Jabatan?</h2>
+                <h2 class="text-base font-semibold text-slate-900">
+                    Hapus {{ deleteTarget?.type === 'criteria' ? 'Kriteria Penilaian' : 'Jabatan' }}?
+                </h2>
                 <p class="mt-2 text-sm text-slate-600">
-                    Apakah Anda yakin ingin menghapus jabatan
-                    <span class="font-medium text-slate-900">{{ deleteTarget?.name }}</span>?
+                    Apakah Anda yakin ingin menghapus
+                    <span class="font-medium text-slate-900">{{ deleteTarget?.item?.name }}</span>?
                     Tindakan ini tidak dapat dibatalkan.
                 </p>
                 <div class="mt-6 flex justify-end gap-2">

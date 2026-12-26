@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StorePositionRequest;
 use App\Http\Requests\UpdatePositionRequest;
+use App\Models\AssessmentCriterion;
 use App\Models\Company;
 use App\Models\Position;
 use Illuminate\Http\RedirectResponse;
@@ -14,33 +15,53 @@ use Inertia\Response;
 class PositionController extends Controller
 {
     /**
-     * Display a listing of positions.
+     * Display a listing of positions and assessment criteria.
      */
     public function index(Request $request): Response
     {
+        $tab = $request->string('tab')->toString() === 'criteria' ? 'criteria' : 'positions';
         $search = trim((string) $request->string('search'));
         $companyId = $request->filled('company_id') ? $request->integer('company_id') : null;
+        $positionId = $request->filled('position_id') ? $request->integer('position_id') : null;
 
         $positions = Position::query()
             ->with('company:id,name')
             ->withCount('employees')
-            ->when($search !== '', function ($query) use ($search): void {
+            ->when($tab === 'positions' && $search !== '', function ($query) use ($search): void {
                 $query->where(function ($subQuery) use ($search): void {
                     $subQuery->where('name', 'like', "%{$search}%")
                         ->orWhereHas('company', fn ($companyQuery) => $companyQuery->where('name', 'like', "%{$search}%"));
                 });
             })
-            ->when($companyId !== null, fn ($query) => $query->where('company_id', $companyId))
+            ->when($tab === 'positions' && $companyId !== null, fn ($query) => $query->where('company_id', $companyId))
             ->orderBy('id')
-            ->paginate(10)
+            ->paginate(10, ['*'], 'positions_page')
+            ->withQueryString();
+
+        $criteria = AssessmentCriterion::query()
+            ->with('position:id,name')
+            ->when($tab === 'criteria' && $search !== '', function ($query) use ($search): void {
+                $query->where(function ($subQuery) use ($search): void {
+                    $subQuery->where('name', 'like', "%{$search}%")
+                        ->orWhereHas('position', fn ($positionQuery) => $positionQuery->where('name', 'like', "%{$search}%"));
+                });
+            })
+            ->when($tab === 'criteria' && $positionId !== null, fn ($query) => $query->where('position_id', $positionId))
+            ->orderBy('position_id')
+            ->orderBy('id')
+            ->paginate(10, ['*'], 'criteria_page')
             ->withQueryString();
 
         return Inertia::render('Positions/Index', [
             'positions' => $positions,
+            'criteria' => $criteria,
             'companies' => Company::query()->select('id', 'name')->orderBy('name')->get(),
+            'allPositions' => Position::query()->select('id', 'name')->orderBy('name')->get(),
             'filters' => [
+                'tab' => $tab,
                 'search' => $search,
                 'company_id' => $companyId,
+                'position_id' => $positionId,
             ],
         ]);
     }
@@ -51,6 +72,7 @@ class PositionController extends Controller
     public function create(Request $request): Response
     {
         return Inertia::render('Positions/Form', [
+            'mode' => 'position',
             'position' => null,
             'companies' => Company::query()->select('id', 'name')->orderBy('name')->get(),
             'defaultCompanyId' => $request->user()?->company_id ?? Company::query()->orderBy('id')->value('id'),
@@ -75,6 +97,7 @@ class PositionController extends Controller
     public function edit(Position $position): Response
     {
         return Inertia::render('Positions/Form', [
+            'mode' => 'position',
             'position' => $position,
             'companies' => Company::query()->select('id', 'name')->orderBy('name')->get(),
             'defaultCompanyId' => $position->company_id,
