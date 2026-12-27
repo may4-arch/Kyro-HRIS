@@ -40,13 +40,11 @@ class PositionManagementTest extends TestCase
         Position::create([
             'company_id' => $companyA->id,
             'name' => 'Supervisor',
-            'base_salary' => 7500000,
         ]);
 
         Position::create([
             'company_id' => $companyB->id,
             'name' => 'Manager',
-            'base_salary' => 12000000,
         ]);
 
         $actor = $this->createAdmin();
@@ -78,52 +76,95 @@ class PositionManagementTest extends TestCase
             ->post(route('positions.store'), [
                 'company_id' => $companyA->id,
                 'name' => 'Staff Admin',
-                'base_salary' => 5000000,
+                'attendance_penalty' => 5,
+                'day_penalty' => 3,
             ])
             ->assertRedirect(route('positions.index'))
             ->assertSessionHas('success');
 
-        $position = Position::where('name', 'Staff Admin')->firstOrFail();
+        $position = Position::where('name', 'Staff Admin')->where('company_id', $companyA->id)->firstOrFail();
+        $this->assertSame('5.00', $position->attendance_penalty);
+        $this->assertSame(3, $position->day_penalty);
 
         // Duplicate name within the same company is rejected
         $this->actingAs($actor)
             ->post(route('positions.store'), [
                 'company_id' => $companyA->id,
                 'name' => 'Staff Admin',
-                'base_salary' => 5500000,
             ])
             ->assertSessionHasErrors('name');
 
-        // Same name in another company is allowed
+        // Same name in another company without penalties is allowed and stores null
         $this->actingAs($actor)
             ->post(route('positions.store'), [
                 'company_id' => $companyB->id,
                 'name' => 'Staff Admin',
-                'base_salary' => 5500000,
             ])
             ->assertRedirect(route('positions.index'));
 
-        // Negative salary is rejected
+        $otherPosition = Position::where('name', 'Staff Admin')->where('company_id', $companyB->id)->firstOrFail();
+        $this->assertNull($otherPosition->attendance_penalty);
+        $this->assertNull($otherPosition->day_penalty);
+
+        // Paired penalty validation: both required if either is provided
         $this->actingAs($actor)
             ->post(route('positions.store'), [
                 'company_id' => $companyA->id,
                 'name' => 'Intern',
-                'base_salary' => -1000,
+                'attendance_penalty' => 5,
             ])
-            ->assertSessionHasErrors('base_salary');
+            ->assertSessionHasErrors('day_penalty');
+
+        $this->actingAs($actor)
+            ->post(route('positions.store'), [
+                'company_id' => $companyA->id,
+                'name' => 'Intern',
+                'day_penalty' => 3,
+            ])
+            ->assertSessionHasErrors('attendance_penalty');
+
+        // Out-of-range penalty values are rejected
+        $this->actingAs($actor)
+            ->post(route('positions.store'), [
+                'company_id' => $companyA->id,
+                'name' => 'Intern',
+                'attendance_penalty' => -1,
+                'day_penalty' => 3,
+            ])
+            ->assertSessionHasErrors('attendance_penalty');
+
+        $this->actingAs($actor)
+            ->post(route('positions.store'), [
+                'company_id' => $companyA->id,
+                'name' => 'Intern',
+                'attendance_penalty' => 105,
+                'day_penalty' => 3,
+            ])
+            ->assertSessionHasErrors('attendance_penalty');
+
+        $this->actingAs($actor)
+            ->post(route('positions.store'), [
+                'company_id' => $companyA->id,
+                'name' => 'Intern',
+                'attendance_penalty' => 5,
+                'day_penalty' => 0,
+            ])
+            ->assertSessionHasErrors('day_penalty');
 
         $this->actingAs($actor)
             ->put(route('positions.update', $position), [
                 'company_id' => $companyA->id,
                 'name' => 'Senior Staff Admin',
-                'base_salary' => 6500000,
+                'attendance_penalty' => 7.5,
+                'day_penalty' => 4,
             ])
             ->assertRedirect(route('positions.index'))
             ->assertSessionHas('success');
 
         $position->refresh();
         $this->assertSame('Senior Staff Admin', $position->name);
-        $this->assertSame('6500000.00', $position->base_salary);
+        $this->assertSame('7.50', $position->attendance_penalty);
+        $this->assertSame(4, $position->day_penalty);
 
         $this->actingAs($actor)
             ->delete(route('positions.destroy', $position))
@@ -139,7 +180,6 @@ class PositionManagementTest extends TestCase
         $position = Position::create([
             'company_id' => $company->id,
             'name' => 'Operator',
-            'base_salary' => 4500000,
         ]);
 
         Employee::create([
@@ -159,8 +199,8 @@ class PositionManagementTest extends TestCase
     public function test_index_renders_assessment_criteria_tab_with_search_and_position_filter(): void
     {
         $company = Company::create(['name' => 'PT Alpha']);
-        $posA = Position::create(['company_id' => $company->id, 'name' => 'Sales', 'base_salary' => 5000000]);
-        $posB = Position::create(['company_id' => $company->id, 'name' => 'Admin', 'base_salary' => 4500000]);
+        $posA = Position::create(['company_id' => $company->id, 'name' => 'Sales']);
+        $posB = Position::create(['company_id' => $company->id, 'name' => 'Admin']);
 
         AssessmentCriterion::create(['position_id' => $posA->id, 'name' => 'Target Omzet', 'weight' => 60]);
         AssessmentCriterion::create(['position_id' => $posB->id, 'name' => 'Ketelitian Laporan', 'weight' => 50]);
@@ -188,8 +228,8 @@ class PositionManagementTest extends TestCase
     public function test_assessment_criterion_crud_and_weight_cap_validation(): void
     {
         $company = Company::create(['name' => 'PT Alpha']);
-        $posA = Position::create(['company_id' => $company->id, 'name' => 'Sales', 'base_salary' => 5000000]);
-        $posB = Position::create(['company_id' => $company->id, 'name' => 'Admin', 'base_salary' => 4500000]);
+        $posA = Position::create(['company_id' => $company->id, 'name' => 'Sales']);
+        $posB = Position::create(['company_id' => $company->id, 'name' => 'Admin']);
         $actor = $this->createAdmin();
 
         $this->actingAs($actor)
@@ -270,7 +310,7 @@ class PositionManagementTest extends TestCase
     public function test_view_only_user_cannot_manage_assessment_criteria(): void
     {
         $company = Company::create(['name' => 'PT Alpha']);
-        $position = Position::create(['company_id' => $company->id, 'name' => 'Operator', 'base_salary' => 4500000]);
+        $position = Position::create(['company_id' => $company->id, 'name' => 'Operator']);
         $criterion = AssessmentCriterion::create(['position_id' => $position->id, 'name' => 'Kerapian', 'weight' => 25]);
 
         $viewerRole = Role::create([

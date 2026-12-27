@@ -6,6 +6,7 @@ use App\Models\Attendance;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Payroll;
+use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -39,6 +40,20 @@ class PayrollManagementTest extends TestCase
         $company = Company::create(['name' => 'PT Test Payroll']);
         $dates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'];
 
+        $staffPosition = Position::create([
+            'company_id' => $company->id,
+            'name' => 'Staff',
+            'attendance_penalty' => 5,
+            'day_penalty' => 3,
+        ]);
+
+        $noPenaltyPosition = Position::create([
+            'company_id' => $company->id,
+            'name' => 'Direksi',
+            'attendance_penalty' => null,
+            'day_penalty' => null,
+        ]);
+
         $linkedUser = User::factory()->create([
             'company_id' => $company->id,
             'email' => 'andi@example.com',
@@ -46,6 +61,7 @@ class PayrollManagementTest extends TestCase
 
         $harianNoPenalty = Employee::create([
             'user_id' => $linkedUser->id,
+            'position_id' => $staffPosition->id,
             'external_id' => 'PIN001',
             'name' => 'Andi Harian Aman',
             'salary_type' => 'harian',
@@ -57,6 +73,7 @@ class PayrollManagementTest extends TestCase
         ]);
 
         $harianPenalty = Employee::create([
+            'position_id' => $staffPosition->id,
             'external_id' => 'PIN002',
             'name' => 'Budi Harian Potong',
             'salary_type' => 'harian',
@@ -65,6 +82,7 @@ class PayrollManagementTest extends TestCase
         ]);
 
         $bulananNoPenalty = Employee::create([
+            'position_id' => $staffPosition->id,
             'external_id' => 'PIN003',
             'name' => 'Citra Bulanan Aman',
             'salary_type' => 'bulanan',
@@ -73,10 +91,20 @@ class PayrollManagementTest extends TestCase
         ]);
 
         $bulananPenalty = Employee::create([
+            'position_id' => $staffPosition->id,
             'external_id' => 'PIN004',
             'name' => 'Dina Bulanan Potong',
             'salary_type' => 'bulanan',
             'salary_rate' => 4000000,
+            'status' => 'active',
+        ]);
+
+        $noRuleEmployee = Employee::create([
+            'position_id' => $noPenaltyPosition->id,
+            'external_id' => 'PIN005',
+            'name' => 'Eko Tanpa Potongan',
+            'salary_type' => 'bulanan',
+            'salary_rate' => 5000000,
             'status' => 'active',
         ]);
 
@@ -103,6 +131,9 @@ class PayrollManagementTest extends TestCase
             Attendance::create(['employee_id' => $bulananPenalty->id, 'date' => $date, 'status' => 'telat']);
         }
 
+        // Eko: 1 hadir out of 6 operational days (absence = 5), but position has no penalty -> 5,000,000
+        Attendance::create(['employee_id' => $noRuleEmployee->id, 'date' => $dates[0], 'status' => 'hadir']);
+
         return [
             'company' => $company,
             'dates' => $dates,
@@ -111,6 +142,7 @@ class PayrollManagementTest extends TestCase
                 'harian_cut' => $harianPenalty,
                 'bulanan_ok' => $bulananNoPenalty,
                 'bulanan_cut' => $bulananPenalty,
+                'no_rule' => $noRuleEmployee,
             ],
         ];
     }
@@ -130,12 +162,12 @@ class PayrollManagementTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Payroll/index')
-                ->where('summary.count', 4)
+                ->where('summary.count', 5)
                 ->where('summary.operational_days', 6)
                 ->where('summary.date_from', '2026-12-01')
                 ->where('summary.date_to', '2026-12-06')
-                ->where('summary.total_amount', 8490000)
-                ->has('rows', 4)
+                ->where('summary.total_amount', 13490000)
+                ->has('rows', 5)
                 ->where('rows.0.employee_name', 'Andi Harian Aman')
                 ->where('rows.0.bank_account_number', '1234567890')
                 ->where('rows.0.bank_name', 'BCA')
@@ -154,7 +186,70 @@ class PayrollManagementTest extends TestCase
                 ->where('rows.3.employee_name', 'Dina Bulanan Potong')
                 ->where('rows.3.absence_days', 4)
                 ->where('rows.3.deduction_rate', 5)
-                ->where('rows.3.amount', 3800000));
+                ->where('rows.3.amount', 3800000)
+                ->where('rows.4.employee_name', 'Eko Tanpa Potongan')
+                ->where('rows.4.absence_days', 5)
+                ->where('rows.4.deduction_rate', 0)
+                ->where('rows.4.amount', 5000000));
+    }
+
+    public function test_custom_position_penalty_and_employee_without_position(): void
+    {
+        $company = Company::create(['name' => 'PT Custom Penalty']);
+        $customPosition = Position::create([
+            'company_id' => $company->id,
+            'name' => 'Sales',
+            'attendance_penalty' => 10,
+            'day_penalty' => 2,
+        ]);
+
+        $sales = Employee::create([
+            'position_id' => $customPosition->id,
+            'external_id' => 'PIN101',
+            'name' => 'Fajar Sales',
+            'salary_type' => 'bulanan',
+            'salary_rate' => 3000000,
+            'status' => 'active',
+        ]);
+
+        $noPosition = Employee::create([
+            'position_id' => null,
+            'external_id' => 'PIN102',
+            'name' => 'Gina Tanpa Jabatan',
+            'salary_type' => 'bulanan',
+            'salary_rate' => 3000000,
+            'status' => 'active',
+        ]);
+
+        // 5 operational days total
+        foreach (['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'] as $idx => $date) {
+            if ($idx < 2) {
+                Attendance::create(['employee_id' => $sales->id, 'date' => $date, 'status' => 'hadir']);
+            }
+            if ($idx === 0) {
+                Attendance::create(['employee_id' => $noPosition->id, 'date' => $date, 'status' => 'hadir']);
+            } else {
+                Attendance::create(['employee_id' => $noPosition->id, 'date' => $date, 'status' => 'alpa']);
+            }
+        }
+
+        $actor = $this->createUserWithPermissions(['payrolls.view'], $company->id);
+
+        $this->actingAs($actor)
+            ->get(route('payrolls.index', ['date_from' => '2026-12-01', 'date_to' => '2026-12-05']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('summary.operational_days', 5)
+                ->where('summary.count', 2)
+                ->where('summary.total_amount', 5700000)
+                ->where('rows.0.employee_name', 'Fajar Sales')
+                ->where('rows.0.absence_days', 3)
+                ->where('rows.0.deduction_rate', 10)
+                ->where('rows.0.amount', 2700000)
+                ->where('rows.1.employee_name', 'Gina Tanpa Jabatan')
+                ->where('rows.1.absence_days', 4)
+                ->where('rows.1.deduction_rate', 0)
+                ->where('rows.1.amount', 3000000));
     }
 
     public function test_payroll_can_be_saved_and_status_updated(): void
@@ -175,9 +270,9 @@ class PayrollManagementTest extends TestCase
 
         $payroll = Payroll::firstOrFail();
         $this->assertSame('draft', $payroll->status);
-        $this->assertSame(4, $payroll->total_employees);
-        $this->assertSame('8490000.00', $payroll->total_amount);
-        $this->assertSame(4, $payroll->details()->count());
+        $this->assertSame(5, $payroll->total_employees);
+        $this->assertSame('13490000.00', $payroll->total_amount);
+        $this->assertSame(5, $payroll->details()->count());
 
         // Re-saving same range updates snapshot without duplicating
         $this->actingAs($actor)
@@ -188,7 +283,7 @@ class PayrollManagementTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertSame(1, Payroll::count());
-        $this->assertSame(4, $payroll->details()->count());
+        $this->assertSame(5, $payroll->details()->count());
 
         $this->actingAs($actor)
             ->put(route('payrolls.update', $payroll), ['status' => 'paid'])

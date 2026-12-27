@@ -14,7 +14,8 @@ class Position extends Model
     protected $fillable = [
         'company_id',
         'name',
-        'base_salary',
+        'attendance_penalty',
+        'day_penalty',
     ];
 
     /**
@@ -23,7 +24,8 @@ class Position extends Model
     protected function casts(): array
     {
         return [
-            'base_salary' => 'decimal:2',
+            'attendance_penalty' => 'decimal:2',
+            'day_penalty' => 'integer',
         ];
     }
 

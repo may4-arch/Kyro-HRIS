@@ -173,7 +173,7 @@ class PayrollController extends Controller
             ->pluck('work_days', 'employee_id');
 
         $employees = Employee::query()
-            ->with('user:id,email')
+            ->with(['user:id,email', 'position:id,name,attendance_penalty,day_penalty'])
             ->where(function ($query) use ($employeeIdsWithAttendance): void {
                 $query->where('status', 'active');
 
@@ -206,8 +206,21 @@ class PayrollController extends Controller
                 ? round($workDays * $salaryRate, 2)
                 : $salaryRate;
 
-            $deductionRate = $absenceDays > 3 ? 5.0 : 0.0;
-            $deductionAmount = $deductionRate > 0 ? round($grossSalary * 0.05, 2) : 0.0;
+            $attendancePenalty = $employee->position?->attendance_penalty !== null
+                ? (float) $employee->position->attendance_penalty
+                : null;
+            $dayPenalty = $employee->position?->day_penalty !== null
+                ? (int) $employee->position->day_penalty
+                : null;
+
+            $hasPenalty = $attendancePenalty !== null
+                && $attendancePenalty > 0
+                && $dayPenalty !== null
+                && $dayPenalty > 0
+                && $absenceDays > $dayPenalty;
+
+            $deductionRate = $hasPenalty ? round($attendancePenalty, 2) : 0.0;
+            $deductionAmount = $hasPenalty ? round($grossSalary * ($deductionRate / 100), 2) : 0.0;
             $netSalary = round($grossSalary - $deductionAmount, 2);
 
             $rows[] = [

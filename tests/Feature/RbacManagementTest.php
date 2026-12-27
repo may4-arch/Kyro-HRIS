@@ -228,7 +228,6 @@ class RbacManagementTest extends TestCase
         $position = Position::create([
             'company_id' => $company->id,
             'name' => 'Operator',
-            'base_salary' => 4500000,
         ]);
 
         $viewerRole = Role::create([
@@ -244,13 +243,11 @@ class RbacManagementTest extends TestCase
         $this->actingAs($viewer)->post(route('positions.store'), [
             'company_id' => $company->id,
             'name' => 'New Role',
-            'base_salary' => 5000000,
         ])->assertForbidden();
         $this->actingAs($viewer)->get(route('positions.edit', $position))->assertForbidden();
         $this->actingAs($viewer)->put(route('positions.update', $position), [
             'company_id' => $company->id,
             'name' => 'Updated',
-            'base_salary' => 5000000,
         ])->assertForbidden();
         $this->actingAs($viewer)->delete(route('positions.destroy', $position))->assertForbidden();
     }

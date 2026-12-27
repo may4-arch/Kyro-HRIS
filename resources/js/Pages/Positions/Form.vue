@@ -36,25 +36,20 @@ const backUrl = computed(() =>
 const positionForm = useForm({
     company_id: String(props.position?.company_id ?? props.defaultCompanyId ?? ''),
     name: props.position?.name ?? '',
-    base_salary: String(props.position?.base_salary ?? '0'),
+    attendance_penalty:
+        props.position?.attendance_penalty !== undefined && props.position?.attendance_penalty !== null
+            ? String(props.position.attendance_penalty)
+            : '',
+    day_penalty:
+        props.position?.day_penalty !== undefined && props.position?.day_penalty !== null
+            ? String(props.position.day_penalty)
+            : '',
 });
 
 const criterionForm = useForm({
     position_id: String(props.criterion?.position_id ?? props.defaultPositionId ?? ''),
     name: props.criterion?.name ?? '',
     weight: props.criterion?.weight !== undefined && props.criterion?.weight !== null ? String(props.criterion.weight) : '',
-});
-
-const currency = new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-});
-
-const formattedPreview = computed(() => {
-    const parsed = Number(positionForm.base_salary);
-
-    return Number.isFinite(parsed) && parsed >= 0 ? currency.format(parsed) : '-';
 });
 
 const remainingWeight = computed(() => {
@@ -151,19 +146,38 @@ const submitCriterion = () => {
                         <InputError class="mt-1" :message="positionForm.errors.name" />
                     </div>
 
-                    <div>
-                        <InputLabel for="base_salary" value="Gaji Pokok" />
-                        <TextInput
-                            id="base_salary"
-                            v-model="positionForm.base_salary"
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            class="mt-1 block w-full tabular-nums"
-                            required
-                        />
-                        <p class="mt-1 text-xs tabular-nums text-slate-500">Pratinjau: {{ formattedPreview }}</p>
-                        <InputError class="mt-1" :message="positionForm.errors.base_salary" />
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                            <InputLabel for="attendance_penalty" value="Attendance Penalty (%)" />
+                            <TextInput
+                                id="attendance_penalty"
+                                v-model="positionForm.attendance_penalty"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                max="100"
+                                class="mt-1 block w-full tabular-nums"
+                                placeholder="Contoh: 5"
+                                :required="positionForm.day_penalty !== ''"
+                            />
+                            <InputError class="mt-1" :message="positionForm.errors.attendance_penalty" />
+                        </div>
+
+                        <div>
+                            <InputLabel for="day_penalty" value="Day Penalty (Hari)" />
+                            <TextInput
+                                id="day_penalty"
+                                v-model="positionForm.day_penalty"
+                                type="number"
+                                step="1"
+                                min="1"
+                                max="365"
+                                class="mt-1 block w-full tabular-nums"
+                                placeholder="Contoh: 3"
+                                :required="positionForm.attendance_penalty !== ''"
+                            />
+                            <InputError class="mt-1" :message="positionForm.errors.day_penalty" />
+                        </div>
                     </div>
 
                     <div class="flex items-center justify-end gap-2 border-t border-slate-200 pt-4">

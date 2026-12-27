@@ -33,7 +33,19 @@ class UpdatePositionRequest extends FormRequest
                     ->where('company_id', $this->input('company_id'))
                     ->ignore($this->route('position')),
             ],
-            'base_salary' => ['required', 'numeric', 'min:0', 'max:9999999999999.99'],
+            'attendance_penalty' => ['nullable', 'required_with:day_penalty', 'numeric', 'min:0', 'max:100'],
+            'day_penalty' => ['nullable', 'required_with:attendance_penalty', 'integer', 'min:1', 'max:365'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'day_penalty.required_with' => 'Day penalty wajib diisi jika attendance penalty diisi.',
+            'attendance_penalty.required_with' => 'Attendance penalty wajib diisi jika day penalty diisi.',
         ];
     }
 }

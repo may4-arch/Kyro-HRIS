@@ -123,7 +123,6 @@ class CompanyManagementTest extends TestCase
         Position::create([
             'company_id' => $company->id,
             'name' => 'Staff',
-            'base_salary' => 4500000,
         ]);
 
         $actor = $this->createAdmin();

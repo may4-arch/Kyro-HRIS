@@ -45,14 +45,6 @@ const hasActiveFilters = computed(() =>
     ),
 );
 
-const currency = new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-});
-
-const formatCurrency = (value) => currency.format(Number(value || 0));
-
 const formatWeight = (value) => `${Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`;
 
 const visit = (params) => {
@@ -140,7 +132,7 @@ const pageLabel = (label) =>
     <AuthenticatedLayout>
         <template #header>
             <h1 class="text-xl font-semibold leading-tight text-slate-900">Positions</h1>
-            <p class="truncate text-xs text-slate-500">Kelola jabatan, gaji pokok standar, dan kriteria penilaian KPI.</p>
+            <p class="truncate text-xs text-slate-500">Kelola jabatan dan kriteria penilaian KPI.</p>
         </template>
 
         <div
@@ -262,14 +254,15 @@ const pageLabel = (label) =>
                         <tr>
                             <th class="h-10 px-4">Jabatan</th>
                             <th class="px-4">Perusahaan</th>
-                            <th class="px-4 text-right">Gaji Pokok</th>
+                            <th class="px-4 text-right">Attendance Penalty</th>
+                            <th class="px-4 text-right">Day Penalty</th>
                             <th class="px-4 text-right">Karyawan</th>
                             <th v-if="canManage" class="px-4 text-right">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr v-if="!positions.data.length">
-                            <td :colspan="canManage ? 5 : 4" class="px-4 py-8 text-center text-slate-500">Tidak ada data jabatan.</td>
+                            <td :colspan="canManage ? 6 : 5" class="px-4 py-8 text-center text-slate-500">Tidak ada data jabatan.</td>
                         </tr>
                         <tr
                             v-for="position in positions.data"
@@ -279,7 +272,10 @@ const pageLabel = (label) =>
                             <td class="px-4 py-3 font-medium text-slate-900">{{ position.name }}</td>
                             <td class="px-4 py-3 text-slate-600">{{ position.company?.name || '-' }}</td>
                             <td class="px-4 py-3 text-right tabular-nums text-slate-900">
-                                {{ formatCurrency(position.base_salary) }}
+                                {{ position.attendance_penalty !== null && position.attendance_penalty !== undefined ? formatWeight(position.attendance_penalty) : '-' }}
+                            </td>
+                            <td class="px-4 py-3 text-right tabular-nums text-slate-700">
+                                {{ position.day_penalty !== null && position.day_penalty !== undefined ? `${position.day_penalty} hari` : '-' }}
                             </td>
                             <td class="px-4 py-3 text-right tabular-nums text-slate-700">
                                 {{ position.employees_count }}

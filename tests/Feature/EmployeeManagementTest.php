@@ -50,7 +50,7 @@ class EmployeeManagementTest extends TestCase
     public function test_index_renders_with_search_and_filters(): void
     {
         $company = Company::create(['name' => 'PT Alpha']);
-        $position = Position::create(['company_id' => $company->id, 'name' => 'Operator', 'base_salary' => 4000000]);
+        $position = Position::create(['company_id' => $company->id, 'name' => 'Operator']);
 
         Employee::create($this->payload(['name' => 'Budi Santoso', 'external_id' => 'EMP-001', 'position_id' => $position->id]));
         Employee::create($this->payload(['name' => 'Sari Wulandari', 'external_id' => 'EMP-002', 'status' => 'resigned']));
