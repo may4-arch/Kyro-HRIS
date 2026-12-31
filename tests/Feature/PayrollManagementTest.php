@@ -10,6 +10,8 @@ use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -312,5 +314,58 @@ class PayrollManagementTest extends TestCase
 
         $outsider = $this->createUserWithPermissions(['dashboard.view'], $company->id);
         $this->actingAs($outsider)->get(route('payrolls.index'))->assertForbidden();
+    }
+
+    public function test_index_auto_syncs_attendance_before_calculating_payroll(): void
+    {
+        Cache::flush();
+        config()->set('services.osf.attendance_url', 'https://example.test/attendance');
+        config()->set('services.osf.key', 'test-api-key');
+
+        $company = Company::create(['name' => 'PT Auto Sync Payroll']);
+        $employee = Employee::create([
+            'external_id' => 'PIN001',
+            'name' => 'Andi Auto',
+            'salary_type' => 'harian',
+            'salary_rate' => 150000,
+            'status' => 'active',
+        ]);
+
+        Http::fake([
+            'https://example.test/attendance*' => Http::response([
+                'status' => 'success',
+                'data' => [
+                    [
+                        'attendance_id' => 1,
+                        'nik' => 'PIN001',
+                        'attendance_date' => '2026-12-30',
+                        'check_in_time' => '2026-12-30 08:00:00',
+                        'check_out_time' => '2026-12-30 17:00:00',
+                        'attendance_status' => 'SELESAI (TEPAT WAKTU)',
+                        'late_minutes' => 0,
+                    ],
+                    [
+                        'attendance_id' => 2,
+                        'nik' => 'PIN001',
+                        'attendance_date' => '2026-12-31',
+                        'check_in_time' => '2026-12-31 08:05:00',
+                        'check_out_time' => null,
+                        'attendance_status' => 'TEPAT WAKTU',
+                        'late_minutes' => 0,
+                    ],
+                ],
+            ]),
+        ]);
+
+        $actor = $this->createUserWithPermissions(['payrolls.view'], $company->id);
+
+        $this->actingAs($actor)
+            ->get(route('payrolls.index', ['date_from' => '2026-12-30', 'date_to' => '2026-12-31']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('summary.operational_days', 2)
+                ->where('rows.0.employee_id', $employee->id)
+                ->where('rows.0.work_days', 2)
+                ->where('rows.0.amount', 300000));
     }
 }

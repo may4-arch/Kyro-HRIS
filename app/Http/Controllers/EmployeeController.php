@@ -15,11 +15,15 @@ use Inertia\Response;
 
 class EmployeeController extends Controller
 {
+    public function __construct(private ExternalApiController $externalApi) {}
+
     /**
      * Display a listing of employees.
      */
     public function index(Request $request): Response
     {
+        $this->externalApi->syncEmployees();
+
         $search = trim((string) $request->string('search'));
         $status = $request->string('status')->toString();
         $positionId = $request->filled('position_id') ? $request->integer('position_id') : null;

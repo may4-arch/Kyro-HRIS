@@ -3,22 +3,25 @@
 use App\Http\Controllers\AssessmentCriterionController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\ExternalApiController;
+use App\Http\Controllers\KpiTargetController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PositionController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::get('/', function () {
     return redirect()->route('login');
 });
 
-Route::get('/dashboard', function () {
-    return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/positions', [PositionController::class, 'index'])
@@ -69,6 +72,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/payrolls', [PayrollController::class, 'store'])->name('payrolls.store');
         Route::put('/payrolls/{payroll}', [PayrollController::class, 'update'])->name('payrolls.update');
     });
+
+    Route::get('/external-api/{endpoint}', [ExternalApiController::class, 'show'])
+        ->name('external-api.show');
+
+    Route::get('/kpi-targets', [KpiTargetController::class, 'index'])
+        ->middleware('permission:kpi_targets.view,kpi_targets.manage')
+        ->name('kpi-targets.index');
+
+    Route::middleware('permission:kpi_targets.manage')->group(function () {
+        Route::get('/kpi-targets/create', [KpiTargetController::class, 'create'])->name('kpi-targets.create');
+        Route::post('/kpi-targets', [KpiTargetController::class, 'store'])->name('kpi-targets.store');
+        Route::get('/kpi-targets/{kpiTarget}/edit', [KpiTargetController::class, 'edit'])->name('kpi-targets.edit');
+        Route::put('/kpi-targets/{kpiTarget}', [KpiTargetController::class, 'update'])->name('kpi-targets.update');
+        Route::delete('/kpi-targets/{kpiTarget}', [KpiTargetController::class, 'destroy'])->name('kpi-targets.destroy');
+    });
+
+    Route::get('/reports', [ReportController::class, 'index'])
+        ->middleware('permission:reports.all')
+        ->name('reports.index');
 });
 
 Route::middleware(['auth', 'verified', 'permission:settings.company'])->prefix('settings/company')->group(function () {

@@ -17,6 +17,8 @@ use Inertia\Response;
 
 class PayrollController extends Controller
 {
+    public function __construct(private ExternalApiController $externalApi) {}
+
     /**
      * Display payroll calculation results for the selected date range.
      */
@@ -31,6 +33,9 @@ class PayrollController extends Controller
         if ($dateFrom > $dateTo) {
             [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
         }
+
+        $this->externalApi->syncEmployees();
+        $this->externalApi->syncAttendances($dateFrom, $dateTo);
 
         $search = trim((string) $request->string('search'));
         $salaryType = $request->string('salary_type')->toString();
@@ -85,6 +90,10 @@ class PayrollController extends Controller
 
         $dateFrom = $request->validated('date_from');
         $dateTo = $request->validated('date_to');
+
+        $this->externalApi->syncEmployees();
+        $this->externalApi->syncAttendances($dateFrom, $dateTo, true);
+
         $result = $this->calculateForRange($dateFrom, $dateTo);
 
         DB::transaction(function () use ($companyId, $dateFrom, $dateTo, $result): void {

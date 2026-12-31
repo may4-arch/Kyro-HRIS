@@ -32,5 +32,8 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="OSF_API_URL" value=""/>
+        <env name="OSF_API_KEY" value=""/>
+        <env name="SHAN_ATTENDANCE_API_URL" value=""/>
     </php>
 </phpunit>

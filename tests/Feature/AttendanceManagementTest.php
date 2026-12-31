@@ -7,6 +7,8 @@ use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -209,5 +211,205 @@ class AttendanceManagementTest extends TestCase
 
         $outsider = $this->createUserWithPermissions(['dashboard.view']);
         $this->actingAs($outsider)->get(route('attendances.index'))->assertForbidden();
+    }
+
+    public function test_index_auto_syncs_attendance_and_preserves_manual_hr_overrides(): void
+    {
+        Cache::flush();
+        config()->set('services.osf.attendance_url', 'https://example.test/attendance');
+        config()->set('services.osf.key', 'test-api-key');
+
+        $empA = Employee::create(['external_id' => 'PIN001', 'name' => 'Andi', 'status' => 'active']);
+        $empB = Employee::create(['external_id' => 'PIN002', 'name' => 'Budi', 'status' => 'active']);
+
+        Attendance::create([
+            'employee_id' => $empB->id,
+            'date' => '2026-12-31',
+            'status' => 'izin',
+            'note' => 'Izin manual HR',
+        ]);
+
+        Http::fake([
+            'https://example.test/attendance*' => Http::sequence()
+                ->push([
+                    'status' => 'success',
+                    'data' => [
+                        [
+                            'attendance_id' => 1,
+                            'nik' => 'PIN001',
+                            'attendance_date' => '2026-12-31',
+                            'check_in_time' => '2026-12-31 08:01:00',
+                            'check_out_time' => null,
+                            'attendance_status' => 'TEPAT WAKTU',
+                            'late_minutes' => 0,
+                        ],
+                        [
+                            'attendance_id' => 2,
+                            'nik' => 'PIN002',
+                            'attendance_date' => '2026-12-31',
+                            'check_in_time' => '2026-12-31 08:15:00',
+                            'check_out_time' => null,
+                            'attendance_status' => 'TERLAMBAT',
+                            'late_minutes' => 15,
+                        ],
+                    ],
+                ])
+                ->push([
+                    'status' => 'success',
+                    'data' => [
+                        [
+                            'attendance_id' => 1,
+                            'nik' => 'PIN001',
+                            'attendance_date' => '2026-12-31',
+                            'check_in_time' => '2026-12-31 08:01:00',
+                            'check_out_time' => '2026-12-31 17:30:00',
+                            'attendance_status' => 'SELESAI (TERLAMBAT)',
+                            'late_minutes' => 10,
+                        ],
+                    ],
+                ]),
+        ]);
+
+        $actor = $this->createUserWithPermissions(['attendances.view']);
+
+        $this->actingAs($actor)
+            ->get(route('attendances.index', ['date_from' => '2026-12-31', 'date_to' => '2026-12-31']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('attendances.data', 2));
+
+        $empAAtt = Attendance::where('employee_id', $empA->id)->whereDate('date', '2026-12-31')->firstOrFail();
+        $this->assertSame('2026-12-31 08:01:00', $empAAtt->clock_in->format('Y-m-d H:i:s'));
+        $this->assertNull($empAAtt->clock_out);
+        $this->assertSame('hadir', $empAAtt->status);
+        $this->assertSame('TEPAT WAKTU', $empAAtt->note);
+
+        $empBAtt = Attendance::where('employee_id', $empB->id)->whereDate('date', '2026-12-31')->firstOrFail();
+        $this->assertSame('izin', $empBAtt->status);
+        $this->assertSame('Izin manual HR', $empBAtt->note);
+
+        // Once cache expires, clock_out and late note update automatically
+        Cache::flush();
+
+        $this->actingAs($actor)
+            ->get(route('attendances.index', ['date_from' => '2026-12-31', 'date_to' => '2026-12-31']))
+            ->assertOk();
+
+        $empAAtt->refresh();
+        $this->assertSame('2026-12-31 17:30:00', $empAAtt->clock_out->format('Y-m-d H:i:s'));
+        $this->assertSame('telat', $empAAtt->status);
+        $this->assertSame('SELESAI (TERLAMBAT) · Terlambat 10 menit', $empAAtt->note);
+    }
+
+    public function test_auto_sync_backfills_absent_active_employees_as_alpa_and_upgrades_on_late_clock_in(): void
+    {
+        Cache::flush();
+        config()->set('services.osf.attendance_url', 'https://example.test/attendance');
+        config()->set('services.osf.key', 'test-api-key');
+
+        $present = Employee::create(['external_id' => 'PIN001', 'name' => 'Andi Hadir', 'status' => 'active']);
+        $absentThenClockIn = Employee::create(['external_id' => 'PIN002', 'name' => 'Budi Telat', 'status' => 'active']);
+        $absentThenCuti = Employee::create(['external_id' => 'PIN003', 'name' => 'Citra Cuti', 'status' => 'active']);
+        $resigned = Employee::create(['external_id' => 'PIN004', 'name' => 'Dodi Resign', 'status' => 'resigned']);
+        $futureJoin = Employee::create([
+            'external_id' => 'PIN005',
+            'name' => 'Eka Belum Masuk',
+            'join_date' => '2027-01-05',
+            'status' => 'active',
+        ]);
+
+        Http::fake([
+            'https://example.test/attendance*' => Http::sequence()
+                ->push([
+                    'status' => 'success',
+                    'data' => [
+                        [
+                            'attendance_id' => 1,
+                            'nik' => 'PIN001',
+                            'attendance_date' => '2026-12-31',
+                            'check_in_time' => '2026-12-31 08:00:00',
+                            'check_out_time' => null,
+                            'attendance_status' => 'TEPAT WAKTU',
+                            'late_minutes' => 0,
+                        ],
+                    ],
+                ])
+                ->push([
+                    'status' => 'success',
+                    'data' => [
+                        [
+                            'attendance_id' => 1,
+                            'nik' => 'PIN001',
+                            'attendance_date' => '2026-12-31',
+                            'check_in_time' => '2026-12-31 08:00:00',
+                            'check_out_time' => null,
+                            'attendance_status' => 'TEPAT WAKTU',
+                            'late_minutes' => 0,
+                        ],
+                        [
+                            'attendance_id' => 2,
+                            'nik' => 'PIN002',
+                            'attendance_date' => '2026-12-31',
+                            'check_in_time' => '2026-12-31 09:05:00',
+                            'check_out_time' => null,
+                            'attendance_status' => 'TERLAMBAT',
+                            'late_minutes' => 65,
+                        ],
+                        [
+                            'attendance_id' => 3,
+                            'nik' => 'PIN003',
+                            'attendance_date' => '2026-12-31',
+                            'check_in_time' => '2026-12-31 10:00:00',
+                            'check_out_time' => null,
+                            'attendance_status' => 'TEPAT WAKTU',
+                            'late_minutes' => 0,
+                        ],
+                    ],
+                ]),
+        ]);
+
+        $actor = $this->createUserWithPermissions(['attendances.view', 'attendances.manage']);
+
+        $this->actingAs($actor)
+            ->get(route('attendances.index', ['date_from' => '2026-12-31', 'date_to' => '2026-12-31']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('attendances.data', 3));
+
+        $budiAtt = Attendance::where('employee_id', $absentThenClockIn->id)->whereDate('date', '2026-12-31')->firstOrFail();
+        $this->assertNull($budiAtt->clock_in);
+        $this->assertNull($budiAtt->clock_out);
+        $this->assertSame('alpa', $budiAtt->status);
+        $this->assertSame('Tidak hadir (Auto)', $budiAtt->note);
+
+        $citraAtt = Attendance::where('employee_id', $absentThenCuti->id)->whereDate('date', '2026-12-31')->firstOrFail();
+        $this->assertSame('alpa', $citraAtt->status);
+
+        $this->assertDatabaseMissing('attendances', ['employee_id' => $resigned->id]);
+        $this->assertDatabaseMissing('attendances', ['employee_id' => $futureJoin->id]);
+
+        // HR edits Citra from alpa to cuti
+        $this->actingAs($actor)
+            ->put(route('attendances.update', $citraAtt), [
+                'employee_id' => $absentThenCuti->id,
+                'date' => '2026-12-31',
+                'status' => 'cuti',
+                'note' => 'Cuti tahunan',
+            ])
+            ->assertRedirect(route('attendances.index'));
+
+        // Next sync upgrades Budi from alpa to telat, while keeping Citra as cuti
+        Cache::flush();
+
+        $this->actingAs($actor)
+            ->get(route('attendances.index', ['date_from' => '2026-12-31', 'date_to' => '2026-12-31']))
+            ->assertOk();
+
+        $budiAtt->refresh();
+        $this->assertSame('2026-12-31 09:05:00', $budiAtt->clock_in->format('Y-m-d H:i:s'));
+        $this->assertSame('telat', $budiAtt->status);
+        $this->assertSame('TERLAMBAT · Terlambat 65 menit', $budiAtt->note);
+
+        $citraAtt->refresh();
+        $this->assertSame('cuti', $citraAtt->status);
+        $this->assertSame('Cuti tahunan', $citraAtt->note);
     }
 }

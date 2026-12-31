@@ -9,6 +9,8 @@ use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -174,5 +176,90 @@ class EmployeeManagementTest extends TestCase
 
         $outsider = $this->createUserWithPermissions(['dashboard.view']);
         $this->actingAs($outsider)->get(route('employees.index'))->assertForbidden();
+    }
+
+    public function test_index_auto_syncs_karyawan_safely_and_skips_owners(): void
+    {
+        Cache::flush();
+        config()->set('services.osf.url', 'https://example.test/api');
+        config()->set('services.osf.key', 'test-api-key');
+
+        $company = Company::create(['name' => 'PT Alpha']);
+        $kasir = Position::create(['company_id' => $company->id, 'name' => 'Kasir']);
+        $spv = Position::create(['company_id' => $company->id, 'name' => 'Supervisor']);
+
+        $existing = Employee::create([
+            'external_id' => 'PIN001',
+            'name' => 'Old Name',
+            'phone' => null,
+            'position_id' => $spv->id,
+            'salary_type' => 'bulanan',
+            'salary_rate' => 7500000,
+            'status' => 'active',
+        ]);
+
+        Http::fake([
+            'https://example.test/api/karyawan*' => Http::response([
+                'data' => [
+                    [
+                        'id_karyawan' => '1',
+                        'nik' => 'PIN001',
+                        'nama_lengkap' => 'New Synced Name',
+                        'jabatan' => 'Kasir',
+                        'dibayar_perbulan' => 'N',
+                        'phone' => '0811111111',
+                        'status_karyawan' => 'Aktif',
+                    ],
+                    [
+                        'id_karyawan' => '2',
+                        'nik' => 'PIN002',
+                        'nama_lengkap' => 'Karyawan Baru',
+                        'jabatan' => 'Kasir',
+                        'dibayar_perbulan' => 'N',
+                        'phone' => '0822222222',
+                        'status_karyawan' => 'Aktif',
+                    ],
+                    [
+                        'id_karyawan' => '3',
+                        'nik' => 'PIN005',
+                        'nama_lengkap' => 'OWNER SATU',
+                        'jabatan' => 'Owner 1',
+                        'dibayar_perbulan' => 'Y',
+                        'status_karyawan' => 'Aktif',
+                    ],
+                    [
+                        'id_karyawan' => '4',
+                        'nik' => 'PIN008',
+                        'nama_lengkap' => 'BIAYA OPS',
+                        'jabatan' => 'OPERATIONAL COST',
+                        'dibayar_perbulan' => 'Y',
+                        'status_karyawan' => 'Aktif',
+                    ],
+                ],
+                'pagination' => ['total_pages' => 1],
+            ]),
+        ]);
+
+        $actor = $this->createUserWithPermissions(['employees.view']);
+
+        $this->actingAs($actor)
+            ->get(route('employees.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('employees.data', 2));
+
+        $existing->refresh();
+        $this->assertSame('New Synced Name', $existing->name);
+        $this->assertSame('0811111111', $existing->phone);
+        $this->assertSame($spv->id, $existing->position_id);
+        $this->assertSame('bulanan', $existing->salary_type);
+        $this->assertSame('7500000.00', $existing->salary_rate);
+
+        $created = Employee::where('external_id', 'PIN002')->firstOrFail();
+        $this->assertSame('Karyawan Baru', $created->name);
+        $this->assertSame($kasir->id, $created->position_id);
+        $this->assertSame('harian', $created->salary_type);
+
+        $this->assertDatabaseMissing('employees', ['external_id' => 'PIN005']);
+        $this->assertDatabaseMissing('employees', ['external_id' => 'PIN008']);
     }
 }

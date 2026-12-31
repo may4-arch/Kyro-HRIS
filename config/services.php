@@ -42,4 +42,11 @@ return [
         'ca_bundle' => env('WHATSAPP_CA_BUNDLE'),
     ],
 
+    'osf' => [
+        'url' => env('OSF_API_URL'),
+        'key' => env('OSF_API_KEY'),
+        'attendance_url' => env('SHAN_ATTENDANCE_API_URL'),
+        'ca_bundle' => env('OSF_API_CA_BUNDLE'),
+    ],
+
 ];

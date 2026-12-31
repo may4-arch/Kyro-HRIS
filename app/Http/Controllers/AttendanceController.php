@@ -12,6 +12,8 @@ use Inertia\Response;
 
 class AttendanceController extends Controller
 {
+    public function __construct(private ExternalApiController $externalApi) {}
+
     /**
      * Display a listing of attendances.
      */
@@ -33,6 +35,12 @@ class AttendanceController extends Controller
         if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
             [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
         }
+
+        $this->externalApi->syncEmployees();
+        $this->externalApi->syncAttendances(
+            $dateFrom !== '' ? $dateFrom : null,
+            $dateTo !== '' ? $dateTo : null,
+        );
 
         $attendances = Attendance::query()
             ->with(['employee:id,external_id,name,position_id', 'employee.position:id,name'])
